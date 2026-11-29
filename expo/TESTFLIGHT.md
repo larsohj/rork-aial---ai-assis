@@ -117,9 +117,22 @@ git push origin ios-v1.0.0
 
 Vanlige commits og pull requests kjører kontroller uten å starte skybygg.
 Release-handlingen sjekker oppsett, TypeScript, konfigurasjonstester og iOS-bundling
-før den ber EAS bygge. EAS øker build-nummeret automatisk. GitHub-jobben venter
-ikke på skybygget: grønn jobb betyr at forespørselen er akseptert. Følg bygge- og
-innsendingslenkene i loggen for endelig status; kontroller så TestFlight.
+før den ber EAS bygge. EAS øker build-nummeret automatisk.
+
+- **Validate and queue in EAS** viser når bygge- og innsendingsforespørslene er
+  akseptert, med egne lenker. EAS laster opp etter et vellykket bygg.
+- **Verify EAS build and upload** bekrefter ferdig bygg og fullført opplasting til
+  App Store Connect. Statusjobben kontrollerer de samme EAS-ID-ene i opptil 40
+  minutter. Ved tidsavbrudd eller midlertidig feil kan du kjøre bare statusjobben
+  på nytt, eller bruke **Re-run failed jobs** hvis køjobben lyktes. Innsendingen
+  slås opp blant de siste 25 i EAS. Bruk den direkte lenken hvis den har falt ut
+  av listen.
+- **Apple-behandling** kontrolleres i TestFlight i App Store Connect. Bruk
+  versjon og byggnummer i GitHub-oppsummeringen for å finne riktig bygg.
+
+Køsteget stopper på GitHub-omkjøringer for å hindre duplikater. Hvis køjobben
+feiler, kontroller EAS-lenkene og loggen før du eventuelt starter en ny workflow.
+EAS kan ha mottatt en forespørsel selv om GitHub ikke fikk bekreftet den.
 
 ## Lokale kommandoer
 

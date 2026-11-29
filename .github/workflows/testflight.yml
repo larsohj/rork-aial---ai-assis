@@ -13,9 +13,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  testflight:
+  queue:
+    name: Validate and queue in EAS
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      build_id: ${{ steps.build.outputs.build_id }}
+      submission_id: ${{ steps.submit.outputs.submission_id }}
     env:
       EXPO_APPLE_TEAM_ID: LM6829WTW7
     defaults:
@@ -50,18 +54,60 @@ jobs:
         with:
           eas-version: '27.2.0'
           token: ${{ secrets.EXPO_TOKEN }}
-      - name: Queue signed iOS build and automatic upload
+      - name: Queue signed iOS build
+        id: build
         run: |
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo '::error::Build requests are disabled on reruns. Rerun only the status job, or check EAS before starting a new workflow run.'
+            exit 1
+          fi
           eas build --platform ios --profile production --non-interactive --no-wait --json > "$RUNNER_TEMP/ios-build.json"
-          BUILD_ID=$(node -e 'const fs = require("fs"); const builds = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); if (!builds[0]?.id) process.exit(1); process.stdout.write(builds[0].id);' "$RUNNER_TEMP/ios-build.json")
-          eas submit --platform ios --profile production --id "$BUILD_ID" --non-interactive --no-wait --no-auto-testflight-setup
-      - name: Explain remote build status
+          node scripts/testflight-status.mjs record-build "$RUNNER_TEMP/ios-build.json"
+      - name: Queue upload for this build
+        id: submit
+        env:
+          BUILD_ID: ${{ steps.build.outputs.build_id }}
+          FORCE_COLOR: '0'
         run: |
-          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
-          ## iOS build requested
-          EAS is building the app and will upload it to App Store Connect after a successful build.
-          The workflow does not wait for the remote build or Apple's processing to finish.
-          Follow the EAS build/submission links in the previous step and verify the build in TestFlight.
-          A successful GitHub run means the build request was accepted, not that TestFlight is ready.
-          This does not submit the app for App Review or release it publicly.
-          SUMMARY
+          set -o pipefail
+          eas submit --platform ios --profile production --id "$BUILD_ID" --non-interactive --no-wait --no-auto-testflight-setup 2>&1 | tee "$RUNNER_TEMP/ios-submit.log"
+          node scripts/testflight-status.mjs record-submission "$RUNNER_TEMP/ios-submit.log"
+      - name: Explain an incomplete queue operation
+        if: failure() && (steps.build.outcome == 'failure' || steps.submit.outcome == 'failure')
+        run: |
+          echo '::error::EAS request could not be fully confirmed. Check the queue step logs and the Expo dashboard before starting a new run.'
+          echo '### EAS request could not be fully confirmed' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Check the queue step logs and the Expo dashboard for existing requests before starting a new run.' >> "$GITHUB_STEP_SUMMARY"
+
+  status:
+    name: Verify EAS build and upload
+    needs: queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: expo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare project identity for EAS lookups
+        env:
+          EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
+          EXPO_OWNER: ${{ vars.EXPO_OWNER }}
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+        run: node scripts/prepare-testflight.mjs
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - run: bun install --frozen-lockfile
+      - uses: expo/expo-github-action@9da89d3617bb88139671bad31b09c65714c2ee06 # 9.0.1
+        with:
+          eas-version: '27.2.0'
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Check the existing EAS build and submission
+        env:
+          BUILD_ID: ${{ needs.queue.outputs.build_id }}
+          SUBMISSION_ID: ${{ needs.queue.outputs.submission_id }}
+        run: node scripts/testflight-status.mjs monitor
