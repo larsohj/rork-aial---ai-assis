@@ -9,6 +9,7 @@
     "start-web-dev": "DEBUG=expo* bunx rork start -p 7xg85oiv316atrlaj2lbx --web --tunnel",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "test:events": "node --test scripts/events.test.mjs",
     "test:release": "node --test scripts/prepare-testflight.test.mjs",
     "release:configure": "node scripts/prepare-testflight.mjs",
     "release:check": "node scripts/prepare-testflight.mjs --check",

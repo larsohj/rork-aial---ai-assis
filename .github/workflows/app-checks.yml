@@ -28,6 +28,7 @@ jobs:
           bun-version: '1.4.4'
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - run: bun run test:events
       - run: bun run test:release
       - name: Export web application
         run: bunx expo export --platform web

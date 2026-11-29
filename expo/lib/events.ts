@@ -1,4 +1,4 @@
-import { EventData, EventsResponse } from "@/types/event";
+import type { EventData, EventsResponse } from "@/types/event";
 
 const EVENTS_URL = "https://raw.githubusercontent.com/larsohj/iaal/main/docs/events.json";
 
@@ -47,144 +47,6 @@ async function fetchWithRetry(url: string, retries = 3, delayMs = 1500): Promise
   throw new Error("Fetch failed after all retries");
 }
 
-function normalizeTitle(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/\/\//g, " ")
-    .replace(/[^a-zæøå0-9\s]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function fuzzyTitleMatch(a: string, b: string): boolean {
-  if (a === b) return true;
-  if (a.includes(b) || b.includes(a)) return true;
-  const wordsA = a.split(" ").filter(w => w.length > 2);
-  const wordsB = b.split(" ").filter(w => w.length > 2);
-  if (wordsA.length === 0 || wordsB.length === 0) return false;
-  const common = wordsA.filter(w => wordsB.includes(w));
-  const ratio = common.length / Math.max(wordsA.length, wordsB.length);
-  return ratio >= 0.7;
-}
-
-function getDateKey(dateStr: string | null): string {
-  if (!dateStr) return "no-date";
-  return dateStr.substring(0, 10);
-}
-
-function hasRealTime(dateStr: string | null): boolean {
-  if (!dateStr) return false;
-  if (dateStr.includes("T00:00:00")) return false;
-  const d = new Date(dateStr);
-  return !(d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0);
-}
-
-function mergeDuplicate(existing: EventData, incoming: EventData): EventData {
-  const merged = { ...existing };
-
-  if (!merged.image_url && incoming.image_url) {
-    merged.image_url = incoming.image_url;
-  }
-
-  if (!hasRealTime(merged.start_at) && hasRealTime(incoming.start_at)) {
-    merged.start_at = incoming.start_at;
-  }
-  if (!hasRealTime(merged.end_at) && hasRealTime(incoming.end_at)) {
-    merged.end_at = incoming.end_at;
-  }
-
-  if (!merged.description && incoming.description) {
-    merged.description = incoming.description;
-  } else if (incoming.description && merged.description && incoming.description.length > merged.description.length) {
-    merged.description = incoming.description;
-  }
-
-  if (!merged.location_name && incoming.location_name) {
-    merged.location_name = incoming.location_name;
-  }
-  if (incoming.url && incoming.source === "friskus") {
-    merged.url = incoming.url;
-  } else if (!merged.url && incoming.url) {
-    merged.url = incoming.url;
-  }
-  if (!merged.price_text && incoming.price_text) {
-    merged.price_text = incoming.price_text;
-  }
-  if (merged.is_free === null && incoming.is_free !== null) {
-    merged.is_free = incoming.is_free;
-  }
-  if (!merged.organizer && incoming.organizer) {
-    merged.organizer = incoming.organizer;
-  }
-  if (merged.latitude == null && incoming.latitude != null) {
-    merged.latitude = incoming.latitude;
-    merged.longitude = incoming.longitude;
-  }
-  if ((!merged.tags || merged.tags.length === 0) && incoming.tags?.length > 0) {
-    merged.tags = incoming.tags;
-  } else if (merged.tags && incoming.tags) {
-    const tagSet = new Set([...merged.tags, ...incoming.tags]);
-    merged.tags = [...tagSet];
-  }
-
-  return merged;
-}
-
-
-function areDatesClose(a: string | null, b: string | null): boolean {
-  if (!a || !b) return !a && !b;
-  const dA = new Date(a).getTime();
-  const dB = new Date(b).getTime();
-  const diffHours = Math.abs(dA - dB) / (1000 * 60 * 60);
-  return diffHours < 24;
-}
-
-function deduplicateEvents(events: EventData[]): EventData[] {
-  const exactSeen = new Map<string, EventData>();
-
-  for (const event of events) {
-    const normTitle = normalizeTitle(event.title);
-    const dateKey = getDateKey(event.start_at);
-    const dedupeKey = `${normTitle}__${dateKey}`;
-
-    const existing = exactSeen.get(dedupeKey);
-    if (!existing) {
-      exactSeen.set(dedupeKey, event);
-    } else {
-      exactSeen.set(dedupeKey, mergeDuplicate(existing, event));
-    }
-  }
-
-  const afterExact = [...exactSeen.values()];
-  console.log(`[events][dedup] Exact pass: ${events.length} -> ${afterExact.length} (removed ${events.length - afterExact.length})`);
-
-  const result: EventData[] = [];
-  const used = new Set<number>();
-
-  for (let i = 0; i < afterExact.length; i++) {
-    if (used.has(i)) continue;
-    let merged = afterExact[i];
-    const normA = normalizeTitle(merged.title);
-
-    for (let j = i + 1; j < afterExact.length; j++) {
-      if (used.has(j)) continue;
-      const other = afterExact[j];
-      const normB = normalizeTitle(other.title);
-
-      if (fuzzyTitleMatch(normA, normB) && areDatesClose(merged.start_at, other.start_at)) {
-        console.log(`[events][dedup] Fuzzy match: "${merged.title}" <-> "${other.title}"`);
-        merged = mergeDuplicate(merged, other);
-        used.add(j);
-      }
-    }
-
-    result.push(merged);
-  }
-
-  console.log(`[events][dedup] Fuzzy pass: ${afterExact.length} -> ${result.length} (removed ${afterExact.length - result.length})`);
-  return result;
-}
-
 export async function fetchEvents(): Promise<EventData[]> {
   console.log("[events] Fetching events from GitHub CDN...");
 
@@ -223,10 +85,8 @@ export async function fetchEvents(): Promise<EventData[]> {
 
   console.log(`[events] After date filter: ${upcoming.length} upcoming (of ${allData.length} total)`);
 
-  const deduped = deduplicateEvents(upcoming);
-  console.log(`[events] After deduplication: ${deduped.length} unique (removed ${upcoming.length - deduped.length} duplicates)`);
-
-  return deduped;
+  // The backend already merges duplicate listings for the same occurrence.
+  return upcoming;
 }
 
 export async function fetchAllCities(): Promise<string[]> {
