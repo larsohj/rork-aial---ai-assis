@@ -105,18 +105,3 @@ export async function fetchAllCities(): Promise<string[]> {
     return [];
   }
 }
-
-export async function fetchAllTags(): Promise<string[]> {
-  console.log("[events] Extracting tags from events...");
-
-  try {
-    const json = await fetchEventsJson();
-    const allTags = json.events.flatMap((e) => e.tags ?? []);
-    const unique = [...new Set(allTags)].sort();
-    console.log(`[events] Found ${unique.length} unique tags:`, unique);
-    return unique;
-  } catch (err) {
-    console.error("[events] Exception fetching tags:", err);
-    return [];
-  }
-}

@@ -33,11 +33,11 @@ import {
 } from "lucide-react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { EventData } from "@/types/event";
-import { fetchEvents, fetchAllTags } from "@/lib/events";
+import { fetchEvents } from "@/lib/events";
 import { EventCard } from "@/components/EventCard";
 import { EventCardCarousel, CAROUSEL_CARD_WIDTH, CAROUSEL_CARD_GAP } from "@/components/EventCardCarousel";
 import { SkeletonFeed } from "@/components/SkeletonLoader";
-import { TAG_HIERARCHY } from "@/constants/tagHierarchy";
+import { getAvailableCategories, getCategorySubTags, matchesEventCategory } from "@/constants/tagHierarchy";
 import { AREAS, getEventArea } from "@/constants/areaMapping";
 import { groupEventsByDate } from "@/lib/dateUtils";
 
@@ -130,14 +130,6 @@ export default function EventsFeedScreen() {
     staleTime: 0,
   });
 
-  const tagsQuery = useQuery({
-    queryKey: ["tags"],
-    queryFn: fetchAllTags,
-    staleTime: 0,
-  });
-
-  const tags = useMemo(() => tagsQuery.data ?? [], [tagsQuery.data]);
-
   const availableAreas = useMemo(() => {
     const events = eventsQuery.data ?? [];
     const areaSet = new Set<string>();
@@ -147,48 +139,21 @@ export default function EventsFeedScreen() {
     return AREAS.filter((a) => areaSet.has(a.key));
   }, [eventsQuery.data]);
 
-  const availableTagsSet = useMemo(() => new Set(tags), [tags]);
+  const categoryTabs = useMemo(
+    () => [ALL_TAB, ...getAvailableCategories(eventsQuery.data ?? [])],
+    [eventsQuery.data],
+  );
 
-  const categoryTabs = useMemo((): CategoryTab[] => {
-    const tabs: CategoryTab[] = [ALL_TAB];
-    for (const cat of TAG_HIERARCHY) {
-      const hasAvailable = cat.children.some((t) => availableTagsSet.has(t));
-      if (hasAvailable) {
-        tabs.push({ key: cat.key, label: cat.label, icon: cat.icon });
-      }
-    }
-    return tabs;
-  }, [availableTagsSet]);
-
-  const selectedCategoryObj = useMemo(() => {
-    if (selectedCategory === "all") return null;
-    return TAG_HIERARCHY.find((c) => c.key === selectedCategory) ?? null;
-  }, [selectedCategory]);
-
-  const availableSubTags = useMemo(() => {
-    if (!selectedCategoryObj) return [];
-    return selectedCategoryObj.children.filter((t) => availableTagsSet.has(t));
-  }, [selectedCategoryObj, availableTagsSet]);
+  const availableSubTags = useMemo(
+    () => getCategorySubTags(eventsQuery.data ?? [], selectedCategory),
+    [eventsQuery.data, selectedCategory],
+  );
 
   const filteredEvents = useMemo(() => {
     const events = eventsQuery.data ?? [];
-    let filtered = events;
-
-    if (selectedCategory !== "all") {
-      const cat = TAG_HIERARCHY.find((c) => c.key === selectedCategory);
-      if (cat) {
-        const catTags = cat.children;
-        if (selectedSubTags.length > 0) {
-          filtered = filtered.filter((e) =>
-            selectedSubTags.some((tag) => e.tags?.includes(tag))
-          );
-        } else {
-          filtered = filtered.filter((e) =>
-            catTags.some((tag) => e.tags?.includes(tag))
-          );
-        }
-      }
-    }
+    let filtered = events.filter((event) =>
+      matchesEventCategory(event, selectedCategory, selectedSubTags)
+    );
 
     if (selectedAreas.length > 0) {
       filtered = filtered.filter((e) =>
@@ -263,8 +228,7 @@ export default function EventsFeedScreen() {
 
   const onRefresh = useCallback(() => {
     void eventsQuery.refetch();
-    void tagsQuery.refetch();
-  }, [eventsQuery, tagsQuery]);
+  }, [eventsQuery]);
 
   const selectDateFilter = useCallback((type: DateFilterType) => {
     if (type === "custom") {
@@ -492,7 +456,7 @@ export default function EventsFeedScreen() {
           })}
         </ScrollView>
 
-        {availableSubTags.length > 1 && (
+        {availableSubTags.length > 0 && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}

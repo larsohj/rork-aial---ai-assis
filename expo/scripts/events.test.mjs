@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchEvents } from "../lib/events.ts";
+import { getAvailableCategories, getCategorySubTags, matchesEventCategory } from "../constants/tagHierarchy.ts";
 
 test("fetchEvents preserves occurrences from the backend feed", async (t) => {
   const shows = [
@@ -73,4 +74,39 @@ test("fetchEvents preserves occurrences from the backend feed", async (t) => {
   await t.test("keeps similarly named occurrences on consecutive days less than 24 hours apart", () => {
     assert.deepEqual(result.filter((event) => event.source === "friskus"), recurring);
   });
+});
+
+test("published main categories make tabs and events available without tags", () => {
+  const concert = { source: "ticketmaster", category_ids: ["konsert"] };
+  const workshop = { source: "friskus", category_ids: ["kultur", "barn"], tags: [] };
+  assert.deepEqual(getAvailableCategories([concert, workshop]).map(({ key }) => key),
+    ["konsert", "kultur", "barn"]);
+  assert.deepEqual(getCategorySubTags([concert], "konsert"), []);
+  assert.equal(matchesEventCategory(concert, "konsert", []), true);
+  assert.equal(matchesEventCategory(workshop, "barn", []), true);
+  assert.equal(matchesEventCategory(workshop, "konsert", []), false);
+  assert.equal(matchesEventCategory({ source: "friskus" }, "all", []), true);
+});
+
+test("legacy feed recognizes the rock and IMAX examples and cinema without any tags", () => {
+  const rock = { source: "ticketmaster", tags: ["Rock"] };
+  const imax = { source: "odeon", tags: ["imax"] };
+  const noGenre = { source: "odeon" };
+
+  assert.deepEqual(getAvailableCategories([rock, imax, noGenre]).map(({ key }) => key),
+    ["kino", "konsert"]);
+  assert.deepEqual(getCategorySubTags([imax, noGenre], "kino"), ["imax"]);
+  assert.equal(matchesEventCategory(rock, "konsert", ["rock"]), true);
+  assert.equal(matchesEventCategory(imax, "kino", ["imax"]), true);
+  assert.equal(matchesEventCategory(noGenre, "kino", []), true);
+  assert.equal(matchesEventCategory(noGenre, "kino", ["imax"]), false);
+});
+
+test("category selection scopes subtags to the requested main category", () => {
+  const culture = { source: "parken", category_ids: ["kultur"], tags: ["rock", "teater"] };
+  const concert = { source: "parken", category_ids: ["konsert"], tags: ["julekonsert"] };
+  const unclassified = { source: "parken", category_ids: [], tags: ["rock"] };
+  assert.deepEqual(getCategorySubTags([culture, concert, unclassified], "konsert"), ["julekonsert"]);
+  assert.equal(matchesEventCategory(culture, "konsert", ["rock"]), false);
+  assert.equal(matchesEventCategory(unclassified, "konsert", []), false);
 });

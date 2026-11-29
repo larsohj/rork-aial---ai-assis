@@ -12,7 +12,7 @@ import { useRouter } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import { EventData } from "@/types/event";
 import { formatEventTime, formatEventDate } from "@/lib/dateUtils";
-import { getParentCategory } from "@/constants/tagHierarchy";
+import { getEventCategoryKeys } from "@/constants/tagHierarchy";
 
 const CATEGORY_CONFIG: Record<string, { color: string; label: string }> = {
   kino: { color: "#8E44AD", label: "Kino" },
@@ -22,16 +22,6 @@ const CATEGORY_CONFIG: Record<string, { color: string; label: string }> = {
   barn: { color: "#E67E22", label: "Barn" },
   humor: { color: "#D4AC0D", label: "Humor" },
 };
-
-function getCategoryForEvent(tags: string[]): { key: string; color: string; label: string } | null {
-  for (const tag of tags) {
-    const parent = getParentCategory(tag);
-    if (parent && CATEGORY_CONFIG[parent.key]) {
-      return { key: parent.key, ...CATEGORY_CONFIG[parent.key] };
-    }
-  }
-  return null;
-}
 
 function CategoryIcon({ categoryKey, size, color }: { categoryKey: string; size: number; color: string }) {
   switch (categoryKey) {
@@ -76,7 +66,9 @@ function HeroCardComponent({ event }: HeroCardProps) {
     router.push({ pathname: "/event/[id]", params: { id: event.source_id } });
   }, [router, event.source_id]);
 
-  const category = getCategoryForEvent(event.tags ?? []);
+  const [categoryKey] = getEventCategoryKeys(event);
+  const categoryStyle = CATEGORY_CONFIG[categoryKey];
+  const category = categoryStyle ? { key: categoryKey, ...categoryStyle } : null;
   const dateStr = formatEventDate(event.start_at);
   const timeStr = formatEventTime(event.start_at, event.end_at);
 

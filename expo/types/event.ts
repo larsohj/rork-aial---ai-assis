@@ -15,6 +15,7 @@ export interface EventData {
   image_url: string | null;
   url: string | null;
   tags: string[];
+  category_ids?: string[];
   age_groups?: string[];
   is_recurring?: boolean;
 }

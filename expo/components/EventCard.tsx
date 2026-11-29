@@ -13,7 +13,7 @@ import { useRouter } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import { EventData } from "@/types/event";
 import { formatEventTime, getRelativeDateLabel, formatEventDate } from "@/lib/dateUtils";
-import { getParentCategory } from "@/constants/tagHierarchy";
+import { getEventCategoryKeys } from "@/constants/tagHierarchy";
 import { useBookmarks } from "@/context/BookmarksContext";
 
 interface EventCardProps {
@@ -29,16 +29,6 @@ const CATEGORY_CONFIG: Record<string, { color: string; gradient: string[] }> = {
   barn: { color: "#E67E22", gradient: ["#F39C12", "#E67E22"] },
   humor: { color: "#D4AC0D", gradient: ["#F1C40F", "#D4AC0D"] },
 };
-
-function getCategoryForEvent(tags: string[]): { key: string; color: string; gradient: string[] } | null {
-  for (const tag of tags) {
-    const parent = getParentCategory(tag);
-    if (parent && CATEGORY_CONFIG[parent.key]) {
-      return { key: parent.key, ...CATEGORY_CONFIG[parent.key] };
-    }
-  }
-  return null;
-}
 
 function CategoryIcon({ categoryKey, size, color }: { categoryKey: string; size: number; color: string }) {
   switch (categoryKey) {
@@ -91,7 +81,9 @@ function EventCardComponent({ event, compact: _compact }: EventCardProps) {
     ]).start();
   }, [toggleBookmark, event.source_id, heartScale]);
 
-  const category = getCategoryForEvent(event.tags ?? []);
+  const [categoryKey] = getEventCategoryKeys(event);
+  const categoryStyle = CATEGORY_CONFIG[categoryKey];
+  const category = categoryStyle ? { key: categoryKey, ...categoryStyle } : null;
   const relativeDate = getRelativeDateLabel(event.start_at);
   const dateStr = formatEventDate(event.start_at);
   const timeStr = formatEventTime(event.start_at, event.end_at);
